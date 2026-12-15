@@ -1,0 +1,59 @@
+import json
+import os
+import unittest
+from unittest.mock import patch, Mock
+from app import app
+from agent import GOAL, run_newsletter_agent
+
+
+def response(payload):
+    reply = Mock(status_code=200)
+    reply.json.return_value = {"candidates": [{"content": {"parts": [{"text": json.dumps(payload)}]}}]}
+    return reply
+
+
+def articles():
+    return [dict(title=f"AI agent {i}", url=f"https://example.org/{i}", date="2026-12-15",
+                 excerpt="An agent completes a controlled task with human oversight.", age=1)
+            for i in range(6)]
+
+
+@patch.dict(os.environ, {"GEMINI_API_KEY": "test-only"})
+@patch("agent.fetch", return_value=articles())
+class TestAgent(unittest.TestCase):
+    @patch("agent.requests.post")
+    @patch("agent.Path.write_text")
+    def test_review_and_approval(self, save, post, fetch):
+        stories = [dict(id=i, summary=row["excerpt"]) for i,row in enumerate(articles())]
+        post.side_effect = [
+            response(dict(topic="AI agents", terms=["agent"])),
+            response(dict(subject="Draft", stories=stories)),
+            response(dict(subject="Revised", stories=stories, critique="Updated subject.")),
+        ]
+        client = app.test_client()
+        draft = client.post("/run", json=dict(goal=GOAL, human=True)).get_json()
+        self.assertEqual(draft["subject"], "Revised")
+        self.assertEqual(draft["html"].count("href="), 6)
+        self.assertEqual(post.call_count, 3)
+        self.assertIn("generativelanguage.googleapis.com", post.call_args.args[0])
+        self.assertEqual(client.post("/approve", json={"ticket":"fake"}).status_code, 400)
+        save.assert_not_called()
+        approved = client.post("/approve", json={"ticket":draft["ticket"]})
+        self.assertEqual(approved.json["status"], "Simulated send")
+        save.assert_called_once_with(draft["html"], encoding="utf8")
+
+    @patch("agent.Path.write_text")
+    def test_autonomous(self, save, fetch):
+        result = run_newsletter_agent(GOAL, ai=False)
+        self.assertEqual(result["status"], "Simulated send")
+        save.assert_called_once()
+
+    @patch("agent.requests.post", return_value=Mock(status_code=429))
+    def test_quota(self, post, fetch):
+        with self.assertRaisesRegex(ValueError, "quota"):
+            run_newsletter_agent(GOAL)
+
+    def test_insufficient_sources(self, fetch):
+        fetch.return_value = articles()[:4]
+        with self.assertRaisesRegex(ValueError, "Found 4"):
+            run_newsletter_agent(GOAL, ai=False)

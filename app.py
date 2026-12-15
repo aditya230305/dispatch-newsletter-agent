@@ -12,7 +12,7 @@ signer = URLSafeTimedSerializer(os.getenv("APP_SECRET") or secrets.token_hex(32)
 
 @app.get("/")
 def home():
-    return render_template("index.html", goal=GOAL, ai=bool(os.getenv("OPENAI_API_KEY")))
+    return render_template("index.html", goal=GOAL, ai=bool(os.getenv("GEMINI_API_KEY")))
 
 
 @app.post("/run")
