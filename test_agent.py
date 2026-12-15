@@ -98,3 +98,19 @@ class TestCoverage(unittest.TestCase):
         self.assertEqual(len(issue["stories"]), 6)
         self.assertTrue(all("Bitcoin" in item["title"] for item in issue["stories"]))
         self.assertNotIn("trends", issue["terms"])
+
+    @patch("agent.fetch")
+    def test_unlisted_topic(self, fetch):
+        from urllib.parse import parse_qs, urlsplit
+
+        def search(url):
+            if not url.startswith("https://news.google.com/"):
+                return []
+            query = parse_qs(urlsplit(url).query)["q"][0]
+            if query != "Ceramic Glazing when:7d":
+                return []
+            return [dict(row, title=f"Ceramic glazing exhibit {i}") for i,row in enumerate(articles())]
+
+        fetch.side_effect = search
+        issue = run_newsletter_agent("Create a weekly newsletter on ceramic glazing", human=True, ai=False)
+        self.assertEqual(len(issue["stories"]), 6)

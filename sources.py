@@ -64,3 +64,19 @@ def select_feeds(state, ai_feeds):
     if len(feeds) < 8:
         feeds.extend(GENERAL)
     return list(dict.fromkeys(feeds))[:12]
+
+
+def search_urls(topic, terms):
+    """Search the open news index for any brief, including unfamiliar topics."""
+    from urllib.parse import urlencode
+
+    def phrase(text):
+        return " ".join(re.findall(r"[\w+#-]+", text, re.UNICODE))[:90]
+
+    queries = [phrase(topic)]
+    keywords = [phrase(term) for term in terms[:4] if phrase(term)]
+    if keywords:
+        queries.append(" OR ".join(f'"{key}"' for key in keywords))
+    return ["https://news.google.com/rss/search?" + urlencode({
+        "q": query + " when:7d", "hl": "en-US", "gl": "US", "ceid": "US:en"
+    }) for query in dict.fromkeys(queries) if query]

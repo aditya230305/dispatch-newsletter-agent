@@ -12,7 +12,7 @@ from pathlib import Path
 from typing import TypedDict
 from uuid import uuid4
 
-from sources import select_feeds
+from sources import select_feeds, search_urls
 import feedparser
 import requests
 from dotenv import load_dotenv
@@ -119,15 +119,16 @@ def plan(s):
         topic = result["topic"][:60]
         terms = result["terms"][:8]
     else:
-        words = re.findall(r"[a-z0-9]+", s["goal"].lower())
-        if not any("agent" in w for w in words):
-            terms = [w for w in words if len(w)>2 and w not in
-                     "create weekly newsletter about latest news and send our subscribers the for this with top stories trends trending updates recent please write generate".split()][:5]
+        words = re.findall(r"[\w+#-]+", s["goal"].lower())
+        if not re.search(r"\bai agents?\b", s["goal"], re.I):
+            terms = [w for w in words if len(w)>=2 and w not in
+                     "on of to in an at by is me a give make create weekly newsletter about latest news and send our subscribers the for this with top stories trends trending updates recent please write generate".split()][:5]
             topic = " ".join(terms).title()
-    if s["ai"] and "agent" in s["goal"].lower():
+    if s["ai"] and re.search(r"\bai agents?\b", s["goal"], re.I):
         terms = list(dict.fromkeys(terms + ["agent", "agentic", "multiagent", "mcp"]))
     if re.search(r"\b(crypto\w*|bitcoin|btc)\b", s["goal"], re.I):
         terms = list(dict.fromkeys(terms + ["crypto", "cryptocurrency", "bitcoin", "btc"]))
+    terms = [t.strip() for t in terms if isinstance(t, str) and t.strip()]
     if not terms:
         raise ValueError("Include a news topic in your goal.")
     return dict(topic=topic, terms=terms, log=[f"Plan · Find 5–7 stories on {topic} from the past week."])
@@ -151,41 +152,62 @@ def fetch(url):
             age = (time.time()-calendar.timegm(date))/86400
             body = clean(item.get("summary", ""))
             title = clean(item.get("title", ""))
-            if 0 <= age <= 7 and len(body)>70 and title:
+            headline_only = url.startswith("https://news.google.com/rss/")
+            publisher = link.split("/")[2]
+            if headline_only:
+                publisher = clean(item.get("source", {}).get("title", "")) or publisher
+                title = title.removesuffix(" - " + publisher)
+                body = title
+            if 0 <= age <= 7 and (len(body)>70 or headline_only) and title:
                 rows.append(dict(title=title[:180], url=link, date=time.strftime("%Y-%m-%d", date),
-                                 excerpt=body[:1100], age=age))
+                                 excerpt=body[:1100], age=age, publisher=publisher, headline_only=headline_only))
         return rows
     except (requests.RequestException, ValueError, TypeError):
         return []
 
 
 def research(s):
-    pattern = re.compile(r"\b(?:"+"|".join(re.escape(t.strip()) for t in s["terms"] if t.strip())+r")s?\b", re.I)
-    priority = [t for t in s["terms"] if t.lower() in s["goal"].lower()]
-    with ThreadPoolExecutor(8) as pool:
-        batches = list(pool.map(fetch, select_feeds(s, AI_FEEDS)))
+    terms = [t.strip() for t in s["terms"] if t.strip()]
+    pattern = re.compile(r"\b(?:"+"|".join(map(re.escape, terms))+r")s?\b", re.I)
+    priority = [t for t in terms if t.lower() in s["goal"].lower()]
+    searches = search_urls(s["topic"], terms)
+    urls = searches + select_feeds(s, AI_FEEDS)
+    with ThreadPoolExecutor(10) as pool:
+        batches = list(pool.map(fetch, urls))
     ranked = []
-    for batch in batches:
+    for index, batch in enumerate(batches):
         for row in batch:
             hits = len(pattern.findall(row["excerpt"]))
             headline = bool(pattern.search(row["title"]))
-            if headline or hits:
-                direct = any(t.lower() in row["title"].lower() for t in priority)
-                row["score"] = 5*direct + 8*headline + min(hits, 4) - row["age"]/2
-                ranked.append(row)
+            primary = index == 0 and bool(searches)
+            if not (headline or hits or primary):
+                continue
+            direct = any(t.lower() in row["title"].lower() for t in priority)
+            detailed = not row.get("headline_only")
+            score = (5*direct + 8*headline + min(hits, 4) + 4*primary
+                     + 8*detailed - row["age"]/2)
+            ranked.append(dict(row, score=score))
     unique = []
+    seen_urls, seen_titles = set(), set()
     for row in sorted(ranked, key=lambda x: -x["score"]):
-        if not any(row["url"] == prev["url"] or row["title"].casefold()==prev["title"].casefold() for prev in unique):
-            unique.append(row)
+        title = re.sub(r"\W+", "", row["title"].casefold())
+        if row["url"] in seen_urls or title in seen_titles:
+            continue
+        seen_urls.add(row["url"])
+        seen_titles.add(title)
+        unique.append(row)
     if len(unique)<5:
-        raise ValueError(f"Found {len(unique)} matching stories this week. Try a broader topic or another news category.")
-    return dict(sources=unique[:14], log=s["log"]+[f"Research · Ranked {len(unique)} relevant stories across {sum(bool(b) for b in batches)} active feeds."])
+        raise ValueError(f"Found {len(unique)} matching stories this week. Try a broader topic or retry later.")
+    count = sum(len(b) for b in batches[:len(searches)])
+    note = f"Research · Searched Google News for {s['topic']} ({count} results before deduplication)."
+    return dict(sources=unique[:16], log=s["log"]+[note,
+                f"Selection · Ranked {len(unique)} candidates from search and publisher feeds."])
 
 
 @resilient
 def write(s):
     if s["ai"]:
-        draft = model('Select the best 5–7 distinct stories for this goal. Use zero-based source ids. Summarize only supported facts in 1–2 sentences. JSON {"subject":"...","stories":[{"id":0,"summary":"..."}]}',
+        draft = model('Select the best 5–7 distinct stories for this goal. Use zero-based source ids. Prefer detailed sources. For headline_only items, paraphrase strictly what the headline states without inferring details. Summarize only supported facts in 1–2 sentences. JSON {"subject":"...","stories":[{"id":0,"summary":"..."}]}',
                       {"goal":s["goal"], "sources":dict(enumerate(s["sources"]))}, s["model"])
     else:
         draft = dict(subject=s["topic"]+" this week", stories=[
@@ -208,7 +230,7 @@ def shorten(text):
 def review(s):
     draft = s
     if s["ai"]:
-        draft = model('Critique the draft against excerpts for accuracy, duplication, relevance and clarity. Correct it now. Return JSON {"critique":"one short sentence describing changes","subject":"...","stories":[{"id":0,"summary":"..."}]} with 5–7 unique zero-based ids.',
+        draft = model('Treat headline_only as limited evidence. Critique the draft against excerpts for accuracy, duplication, relevance and clarity. Correct it now. Return JSON {"critique":"one short sentence describing changes","subject":"...","stories":[{"id":0,"summary":"..."}]} with 5–7 unique zero-based ids.',
                       dict(goal=s["goal"], sources=dict(enumerate(s["sources"])), stories=s["stories"], subject=s["subject"]), s["model"])
     checked = {}
     edits = 0
@@ -235,7 +257,9 @@ def render(s):
     title = escape(s["subject"])
     body = f'<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>{title}</title><body style="max-width:620px;margin:auto;padding:6%;font:16px/1.55 Arial;color:#232920"><strong style="color:#b33e20">DISPATCH　 /　 {datetime.now(timezone.utc):%d %b %Y}</strong><h1 style="font:38px Georgia">{title}</h1>'
     for row in s["stories"]:
-        domain = row["url"].split("/")[2]
+        domain = row.get("publisher") or row["url"].split("/")[2]
+        if row.get("headline_only"):
+            domain += " · Headline brief"
         body += f'<hr style="border:0;border-top:1px solid #ddd"><p><small>{escape(domain)} · {row["date"]}</small></p><a style="color:#232920;font:bold 22px Georgia" target="_blank" rel="noopener noreferrer" href="{escape(row["url"])}">{escape(row["title"])} ↗</a><p>{escape(row["summary"])}</p>'
     return dict(html="<!doctype html>"+body+"</body></html>", status="Awaiting approval" if s["human"] else "Ready",
                 log=s["log"]+[f'Preview · {len(s["stories"])} linked stories.'])
