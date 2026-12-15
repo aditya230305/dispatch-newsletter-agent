@@ -40,4 +40,4 @@ Deploy this directory as a Flask app on Vercel. Set a random `APP_SECRET` for si
 
 The default model is `gemini-3.5-flash-lite`, configurable with `GEMINI_MODEL`. Each successful AI run makes three calls. Public visitors share the project quota. Use a free-tier project without billing to avoid paid usage. Goals, public excerpts and drafts are processed by Google in AI mode. Avoid sensitive information.
 
-If Gemini times out, reaches quota or returns an error, the run log identifies the affected step and fallback. A failed review retains the draft and applies local checks. Transient server errors are retried once.
+If Gemini times out, reaches quota or returns an error, the run log identifies the affected step and fallback. A failed review retains the draft and applies local checks. Transient server errors are retried once with Gemini 3.1 Flash-Lite.

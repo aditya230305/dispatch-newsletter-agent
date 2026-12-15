@@ -68,6 +68,18 @@ class TestAgent(unittest.TestCase):
         self.assertEqual(result["subject"], "Original")
         self.assertIn("Gemini timeout", " ".join(result["log"]))
 
+    @patch("agent.requests.post")
+    def test_secondary_model(self, post, fetch):
+        import requests
+        from agent import plan
+        post.side_effect = [
+            requests.HTTPError(response=Mock(status_code=503)),
+            response(dict(topic="AI agents", terms=["agent"])),
+        ]
+        result = plan(dict(goal=GOAL, ai=True))
+        self.assertIn("gemini-3.1-flash-lite", post.call_args.args[0])
+        self.assertIn("503", result["log"][0])
+
     def test_insufficient_sources(self, fetch):
         fetch.return_value = articles()[:4]
         with self.assertRaisesRegex(ValueError, "Found 4"):
