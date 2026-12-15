@@ -12,6 +12,7 @@ from pathlib import Path
 from typing import TypedDict
 from uuid import uuid4
 
+from sources import select_feeds
 import feedparser
 import requests
 from dotenv import load_dotenv
@@ -19,7 +20,7 @@ from langgraph.graph import StateGraph, START, END
 
 load_dotenv(Path(__file__).with_name(".env.local"))
 GOAL = "Create a weekly newsletter on latest AI agent news and send it to our subscribers."
-FEEDS = [
+AI_FEEDS = [
     "https://techcrunch.com/category/artificial-intelligence/feed/",
     "https://openai.com/news/rss.xml",
     "https://www.marktechpost.com/feed/",
@@ -121,12 +122,14 @@ def plan(s):
         words = re.findall(r"[a-z0-9]+", s["goal"].lower())
         if not any("agent" in w for w in words):
             terms = [w for w in words if len(w)>2 and w not in
-                     "create weekly newsletter about latest news and send our subscribers the for this with top stories".split()][:5]
+                     "create weekly newsletter about latest news and send our subscribers the for this with top stories trends trending updates recent please write generate".split()][:5]
             topic = " ".join(terms).title()
     if s["ai"] and "agent" in s["goal"].lower():
         terms = list(dict.fromkeys(terms + ["agent", "agentic", "multiagent", "mcp"]))
+    if re.search(r"\b(crypto\w*|bitcoin|btc)\b", s["goal"], re.I):
+        terms = list(dict.fromkeys(terms + ["crypto", "cryptocurrency", "bitcoin", "btc"]))
     if not terms:
-        raise ValueError("Include a technology topic in your goal.")
+        raise ValueError("Include a news topic in your goal.")
     return dict(topic=topic, terms=terms, log=[f"Plan · Find 5–7 stories on {topic} from the past week."])
 
 
@@ -158,22 +161,24 @@ def fetch(url):
 
 def research(s):
     pattern = re.compile(r"\b(?:"+"|".join(re.escape(t.strip()) for t in s["terms"] if t.strip())+r")s?\b", re.I)
+    priority = [t for t in s["terms"] if t.lower() in s["goal"].lower()]
     with ThreadPoolExecutor(8) as pool:
-        batches = list(pool.map(fetch, FEEDS))
+        batches = list(pool.map(fetch, select_feeds(s, AI_FEEDS)))
     ranked = []
     for batch in batches:
         for row in batch:
             hits = len(pattern.findall(row["excerpt"]))
             headline = bool(pattern.search(row["title"]))
             if headline or hits:
-                row["score"] = 8*headline + min(hits, 4) - row["age"]/2
+                direct = any(t.lower() in row["title"].lower() for t in priority)
+                row["score"] = 5*direct + 8*headline + min(hits, 4) - row["age"]/2
                 ranked.append(row)
     unique = []
     for row in sorted(ranked, key=lambda x: -x["score"]):
         if not any(row["url"] == prev["url"] or row["title"].casefold()==prev["title"].casefold() for prev in unique):
             unique.append(row)
     if len(unique)<5:
-        raise ValueError(f"Found {len(unique)} matching stories this week. Try a broader AI topic or retry later.")
+        raise ValueError(f"Found {len(unique)} matching stories this week. Try a broader topic or another news category.")
     return dict(sources=unique[:14], log=s["log"]+[f"Research · Ranked {len(unique)} relevant stories across {sum(bool(b) for b in batches)} active feeds."])
 
 

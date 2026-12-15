@@ -84,3 +84,17 @@ class TestAgent(unittest.TestCase):
         fetch.return_value = articles()[:4]
         with self.assertRaisesRegex(ValueError, "Found 4"):
             run_newsletter_agent(GOAL, ai=False)
+
+
+class TestCoverage(unittest.TestCase):
+    @patch("agent.fetch")
+    def test_crypto_goal(self, fetch):
+        from sources import CRYPTO
+        goal = "Create a weekly newsletter on latest crypto trends and bitcoin"
+        fetch.side_effect = lambda url: [
+            dict(row, title=f"Bitcoin report {i}") for i, row in enumerate(articles())
+        ] if url in CRYPTO else []
+        issue = run_newsletter_agent(goal, human=True, ai=False)
+        self.assertEqual(len(issue["stories"]), 6)
+        self.assertTrue(all("Bitcoin" in item["title"] for item in issue["stories"]))
+        self.assertNotIn("trends", issue["terms"])
