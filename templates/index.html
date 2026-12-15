@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dispatch · Newsletter agent</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f5f0;color:#20251f;font:15px/1.5 Arial,sans-serif}
+header,main{width:min(1180px,92%);margin:auto}header,.bar,footer{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header{height:84px;border-bottom:1px solid #cccac0}b{font:bold 29px Georgia;letter-spacing:-1.4px}
+i{color:#dc5027;font-style:normal}small,label,.tag{font:bold 11px monospace;letter-spacing:1px;text-transform:uppercase}
+h1{font:normal clamp(42px,5vw,74px)/1 Georgia;letter-spacing:-.055em;margin:46px 0 36px}
+section{display:grid;grid-template-columns: 40% 1fr;gap:26px;align-items:start}
+article,aside{background:white;border:1px solid #deddd5;border-radius:17px;overflow:hidden}
+article{padding:26px}textarea{display:block;margin:10px 0 22px;font:17px/1.5 Arial;padding:15px;border:1px solid #cdcfc7;resize:vertical;width:100%;border-radius:9px;color:inherit;min-height:135px}
+fieldset{display:flex;border:0;background:#efefe9;border-radius:9px;padding:4px;margin:10px 0 21px}
+fieldset label{flex:1;cursor:pointer;text-align:center;padding:11px 0;letter-spacing:0;text-transform:none;font:600 13px Arial}
+input{position:absolute;opacity:0}label:has(:checked){background:white;border-radius:6px;box-shadow:0 1px 4px #0002}label:has(:focus-visible){outline:2px solid}
+button,a{cursor:pointer;background:#bd401e;color:white;padding:15px;border:none;border-radius:9px;font:bold 15px Arial;text-decoration:none}button{width:100%}button:hover{background:#9a3419}button:disabled{opacity:.6}p{color:#63675f;font-size:13px}article>p{text-align:center;margin-bottom:0}
+.bar{padding:19px 24px;border-bottom:1px solid #e6e4db}.tag{background:#e9efe1;color:#425a33;padding:6px 10px;border-radius:5px}
+#empty{text-align:center;padding:52px 18px;background:radial-gradient(#dbdbd3 .8px,transparent .9px) 0 0/14px 14px}
+h2{font:30px Georgia;letter-spacing:-1px;margin:16px 0 0}
+iframe{width:100%;border:0;height:600px}footer{padding:14px;flex-wrap:wrap}footer>*{flex:auto;text-align:center}a{background:#263228}
+[hidden]{display:none!important}#log{font-size:14px;line-height:1.7;padding-left:22px}li{margin:8px 0}li::marker{color:#b73a1b}
+@media(max-width:800px){section{grid-template-columns:1fr}h1{margin:30px 0}article{padding:18px}header small{max-width:145px;text-align:right}}
+</style></head>
+<body><header><b><i>✳</i> Dispatch</b><small>● {{'OpenAI' if ai else 'Extractive mode'}} / LangGraph</small></header>
+<main><h1>Newsletter studio<i>.</i></h1>
+<section><div><article><form id="editor">
+<label for="goal">Newsletter goal</label>
+<textarea id="goal" required maxlength="400">{{goal}}</textarea>
+<small>Agent mode</small><fieldset aria-label="Agent mode">
+<label><input type="radio" name="mode" checked>Fully autonomous</label>
+<label><input type="radio" name="mode" id="human">Human-in-the-loop</label></fieldset>
+<button id="generate">Generate newsletter　→</button></form>
+<p id="note">Saves automatically. No real emails are sent.</p></article>
+<ol aria-live="polite" id="log"></ol></div>
+<aside><div class="bar"><small>Email preview</small><span class="tag" id="status">Waiting</span></div>
+<div id="empty">
+<svg viewBox="0 0 260 180" width="230" aria-hidden="true">
+<g transform="rotate(-8 130 90)" stroke="#252720" stroke-width="2" stroke-linejoin="round">
+<path fill="#ee7247" d="M39 72L130 9L221 72V158H39Z"/>
+<rect x="62" y="27" width="136" height="111" fill="#fffdf4"/>
+<path stroke-width="6" d="M79 48H143"/><path d="M79 63H180M79 74H180M79 85H155"/>
+<path fill="#ff875a" d="M39 72L130 123L221 72V158H39Z"/>
+<path fill="#ff9869" d="M39 158L130 100L221 158Z"/>
+<circle cx="130" cy="115" r="13" fill="#252720"/><path stroke="white" d="M130 107V123M122 115H138M124 109L136 121M124 121L136 109"/>
+</g></svg>
+<h2>Your next issue starts here</h2><p>Run the agent to preview 5–7 stories from the past week.</p></div>
+<iframe hidden title="Newsletter" sandbox="allow-popups allow-popups-to-escape-sandbox"></iframe>
+<footer hidden><button id="approve">Approve & simulate send</button><button id="discard">Discard draft</button><a download="dispatch.html">Download HTML ↓</a></footer></aside></section></main>
+<script>
+const $=s=>document.querySelector(s), frame=$('iframe'), link=$('a')
+let ticket
+function log(lines){
+ $('#log').replaceChildren(...lines.map(line=>{const li=document.createElement('li');li.textContent=line;return li}))
+}
+function reset(){
+ ticket=null;frame.hidden=$('footer').hidden=true;$('#empty').hidden=false
+ $('#status').textContent='Waiting';log([]);URL.revokeObjectURL(link.href)
+}
+$('#discard').onclick=reset
+$('#editor').oninput=()=>{
+ reset()
+ $('#note').textContent=$('#human').checked?'Review and approve before simulated delivery.':'Saves automatically. No real emails are sent.'
+}
+async function run(approve){
+ if(!approve)reset()
+ const controls=document.querySelectorAll('button,input,textarea')
+ controls.forEach(c=>c.disabled=true)
+ $('#status').textContent=approve?'Saving':'Working…'
+ log([approve?'Saving approved issue…':'Researching recent stories and preparing your issue…'])
+ try{
+ const r=await fetch(approve?'/approve':'/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(approve?{ticket}:{goal:$('#goal').value,human:$('#human').checked})})
+ const data=await r.json()
+ if(!r.ok)throw Error(data.error)
+ ticket=data.ticket
+ log(data.log);$('#status').textContent=data.status
+ $('#empty').hidden=true;frame.hidden=$('footer').hidden=false;frame.srcdoc=data.html
+ $('#approve').hidden=$('#discard').hidden=!ticket;link.hidden=!!ticket
+ if(!ticket)link.href=URL.createObjectURL(new Blob([data.html],{type:'text/html'}))
+ }catch(e){log([e.message]);$('#status').textContent='Failed'}
+ finally{controls.forEach(c=>c.disabled=false)}
+}
+$('#editor').onsubmit=e=>{e.preventDefault();run(false)}
+$('#approve').onclick=()=>run(true)
+</script></body></html>
