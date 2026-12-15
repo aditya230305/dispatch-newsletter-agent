@@ -50,8 +50,23 @@ class TestAgent(unittest.TestCase):
 
     @patch("agent.requests.post", return_value=Mock(status_code=429))
     def test_quota(self, post, fetch):
-        with self.assertRaisesRegex(ValueError, "quota"):
-            run_newsletter_agent(GOAL)
+        result = run_newsletter_agent(GOAL, human=True)
+        self.assertIn("quota reached", result["log"][0])
+        self.assertEqual(post.call_count, 1)
+        self.assertEqual(result["status"], "Awaiting approval")
+        self.assertEqual(result["html"].count("href="), 6)
+
+    @patch("agent.requests.post")
+    def test_review_timeout_preserves_draft(self, post, fetch):
+        import requests
+        post.side_effect = [
+            response(dict(topic="AI agents", terms=["agent"])),
+            response(dict(subject="Original", stories=[dict(id=i, summary=a["excerpt"]) for i,a in enumerate(articles())])),
+            requests.Timeout(),
+        ]
+        result = run_newsletter_agent(GOAL, human=True)
+        self.assertEqual(result["subject"], "Original")
+        self.assertIn("Gemini timeout", " ".join(result["log"]))
 
     def test_insufficient_sources(self, fetch):
         fetch.return_value = articles()[:4]

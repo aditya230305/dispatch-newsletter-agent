@@ -1,5 +1,6 @@
 """One LangGraph workflow for the web app and Python callers."""
 import calendar
+from functools import wraps
 import json
 import os
 import re
@@ -60,7 +61,7 @@ def model(task, data):
             "generationConfig": {"responseMimeType": "application/json",
                                  "maxOutputTokens": 4096},
         },
-        timeout=45,
+        timeout=18,
         allow_redirects=False,
     )
     if response.status_code == 429:
@@ -70,6 +71,42 @@ def model(task, data):
     return json.loads("".join(p["text"] for p in parts if not p.get("thought")))
 
 
+def resilient(stage):
+    """Retry transient errors once and retain upstream results on failure."""
+    @wraps(stage)
+    def execute(s):
+        if not s["ai"]:
+            return stage(s)
+        for attempt in range(2):
+            try:
+                return stage(s)
+            except requests.HTTPError as exc:
+                code = exc.response.status_code
+                reason = f"HTTP {code}"
+                if code < 500:
+                    break
+            except requests.Timeout:
+                reason = "timeout"
+                break
+            except requests.RequestException:
+                reason = "connection error"
+            except (KeyError, TypeError, AttributeError, IndexError, ValueError) as exc:
+                reason = "quota reached" if "quota reached" in str(exc) else "incomplete response"
+                break
+            if attempt == 0:
+                time.sleep(0.6)
+
+        result = stage({**s, "ai": False})
+        fallback = {"plan": "keyword planning", "write": "extractive summaries",
+                    "review": "rule-based review"}[stage.__name__]
+        result["log"].insert(-1, f"{stage.__name__.title()} · Gemini {reason}. Used {fallback}.")
+        if reason == "quota reached" or reason in ("HTTP 401", "HTTP 403"):
+            result["ai"] = False
+        return result
+    return execute
+
+
+@resilient
 def plan(s):
     topic = "AI agents"
     terms = ["agent", "agentic", "multiagent", "mcp"]
@@ -137,6 +174,7 @@ def research(s):
     return dict(sources=unique[:14], log=s["log"]+[f"Research · Ranked {len(unique)} relevant stories across {sum(bool(b) for b in batches)} active feeds."])
 
 
+@resilient
 def write(s):
     if s["ai"]:
         draft = model('Select the best 5–7 distinct stories for this goal. Use zero-based source ids. Summarize only supported facts in 1–2 sentences. JSON {"subject":"...","stories":[{"id":0,"summary":"..."}]}',
@@ -144,6 +182,8 @@ def write(s):
     else:
         draft = dict(subject=s["topic"]+" this week", stories=[
             dict(id=i, summary=r["excerpt"]) for i,r in enumerate(s["sources"][:6])])
+    if not isinstance(draft["stories"], list) or not all(isinstance(row, dict) for row in draft["stories"]):
+        raise ValueError("Invalid draft")
     return dict(subject=draft["subject"], stories=draft["stories"],
                 log=s["log"]+["Write · "+("Gemini draft" if s["ai"] else "Extractive draft")+" prepared."])
 
@@ -156,6 +196,7 @@ def shorten(text):
     return result
 
 
+@resilient
 def review(s):
     draft = s
     if s["ai"]:

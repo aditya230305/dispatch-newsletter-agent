@@ -69,10 +69,11 @@ async function run(approve){
  log([approve?'Saving approved issue…':'Researching recent stories and preparing your issue…'])
  try{
  const r=await fetch(approve?'/approve':'/run',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(approve?{ticket}:{goal:$('#goal').value,human:$('#human').checked})})
+ if(!r.headers.get('content-type')?.includes('application/json'))throw Error('Server unavailable ('+r.status+'). Please retry.')
  const data=await r.json()
  if(!r.ok)throw Error(data.error)
  ticket=data.ticket
- log(data.log);$('#status').textContent=data.status
+ log(data.log);$('#status').textContent=data.status+(data.log.some(line=>line.includes('. Used '))?' · Fallback':'')
  $('#empty').hidden=true;frame.hidden=$('footer').hidden=false;frame.srcdoc=data.html
  $('#approve').hidden=$('#discard').hidden=!ticket;link.hidden=!!ticket
  if(!ticket)link.href=URL.createObjectURL(new Blob([data.html],{type:'text/html'}))
