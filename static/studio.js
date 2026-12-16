@@ -125,7 +125,6 @@ async function run(approve) {
     controls.forEach(c => c.disabled = false)
     $('#generate').textContent = 'Generate newsletter　↗'
     update()
-    $('#alert').hidden = false
     if (!$('#alert').hidden) $('#status').textContent = current?'Previous issue':'Try again'
   }
 }
