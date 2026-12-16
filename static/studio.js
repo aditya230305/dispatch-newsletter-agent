@@ -123,7 +123,7 @@ async function run(approve) {
     document.body.classList.remove('busy')
     $('#progress').hidden = true
     controls.forEach(c => c.disabled = false)
-    $('#generate').textContent = 'Generate newsletter　↗'
+    $('#generate').textContent = 'Generate newsletter'
     update()
     if (!$('#alert').hidden) $('#status').textContent = current?'Previous issue':'Try again'
   }
@@ -140,3 +140,5 @@ try {
   }
 } catch {}
 update()
+
+$('#date').textContent = new Date().toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric'})

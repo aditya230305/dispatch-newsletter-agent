@@ -3,46 +3,72 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Dispatch · Newsletter studio</title>
-<link rel="stylesheet" href="/static/studio.css">
-<script defer src="/static/studio.js"></script>
+<link rel="stylesheet" href="/static/studio.css?v=post1">
+<script defer src="/static/studio.js?v=post1"></script>
 </head>
 <body>
-<header><div class="wrap"><strong><span class="brand">✳</span>Dispatch</strong>
-<div class="engine"><i></i>{{'Gemini' if ai else 'Extractive mode'}} <span>/</span> LangGraph</div></div></header>
+<header><div class="wrap"><strong><svg width="43" height="32" viewBox="0 0 43 32" aria-hidden="true" fill="currentColor"><path d="M0 4h30q16 1 10 14Q35 29 22 29H6l4-7h13q6 0 8-5t-5-6H4zM1 14h25l-3 5H4z"/></svg>Dispatch</strong>
+<div class="engine"><span id="date"></span><button id="motion" aria-pressed="true">Pause motion</button></div></div></header>
 <main class="wrap">
-<div class="intro"><div><h1>Newsletter <em>studio</em></h1>
-<p>Turn a topic into a weekly email with 5–7 sourced stories.</p></div>
-<button id="motion" aria-pressed="true">Pause motion</button></div>
 <div class="layout">
-<div>
+<div class="desk">
+<div class="intro"><div class="eyebrow"><i></i>{{'Gemini' if ai else 'Extractive mode'}} &nbsp;/&nbsp; LangGraph</div>
+<h1>Newsletter <em>studio</em></h1>
+<p>Turn any topic into a weekly email with 5–7 sourced stories.</p></div>
 <form id="editor">
 <div class="row"><label for="goal">Newsletter goal</label><small id="count"></small></div>
 <textarea id="goal" required minlength="3" maxlength="400">{{goal}}</textarea>
-<div class="ideas"><button type="button">AI agents</button><button type="button">Bitcoin</button><button type="button">Space exploration</button></div>
+<div class="ideas"><small>Try</small><button type="button">AI agents</button><button type="button">Bitcoin</button><button type="button">Space exploration</button></div>
 <fieldset><legend>Agent mode</legend>
 <label><input type="radio" name="mode" checked><span>Fully autonomous</span></label>
 <label><input type="radio" name="mode" id="human"><span>Human-in-the-loop</span></label></fieldset>
 <p id="note"></p>
-<button id="generate" class="primary">Generate newsletter <span>↗</span></button>
+<button id="generate" class="primary">Generate newsletter</button>
 </form>
 <div id="alert" role="alert" hidden></div>
 <details hidden><summary>Agent activity</summary><ol id="log"></ol></details>
 </div>
 <section id="preview" aria-label="Email preview">
-<div class="row top"><h2>Email preview</h2><small id="status" role="status">Waiting</small></div>
+<div class="row top"><h2><svg width="19" height="16" viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="1" width="18" height="14" rx="2"/><path d="m2 3 8 6 8-6"/></svg>Email preview</h2><small id="status" role="status">Waiting</small></div>
 <div id="progress" hidden></div>
 <div id="empty">
 <div class="scene" aria-hidden="true">
-<div class="orbit"></div><div class="orbit second"></div>
-<div class="tilt"><div class="mail">
-<div class="back"></div>
-<div class="sheet"><b>✳ Dispatch</b><hr><hr><hr></div>
-<div class="left"></div><div class="right"></div><div class="front"></div><div class="seal">✳</div>
+<div class="tilt">
+<div class="stamp">
+<svg viewBox="0 0 226 272" width="100%" role="presentation">
+<defs>
+<pattern id="lines" width="3" height="3" patternUnits="userSpaceOnUse"><path d="M0 1H3" stroke="#fff2d5" stroke-width=".75"/></pattern>
+<pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse" patternTransform="rotate(30)"><path d="M0 0V4" stroke="#fff2d5" stroke-width="1.6"/></pattern>
+</defs>
+<path fill="#e94c24" d="M0 0H226V272H0z"/>
+<path fill="url(#lines)" d="M7 7H219V265H7z"/>
+<rect x="6" y="6" width="214" height="260" fill="none" stroke="#fff2d5" stroke-width="2"/>
+<circle cx="115" cy="130" r="75" fill="#fff2d5"/>
+<g fill="#172f2d">
+<text x="15" y="42" font-family="Georgia" font-size="36" letter-spacing="-3">01</text>
+<text x="210" y="29" font-family="monospace" font-size="12" letter-spacing="2" text-anchor="end">AIR MAIL</text>
+<path d="M191 52l3 8 8 3-8 3-3 8-3-8-8-3 8-3zM35 138l2 6 6 2-6 2-2 6-2-6-6-2 6-2z"/>
+<!-- Swallow, with a forked tail and separately inked flight feathers -->
+<path d="M101 145Q65 102 17 62Q76 73 133 130Q147 91 169 49Q167 106 155 138Z"/>
+<path fill="url(#hatch)" d="M99 135L36 71Q80 89 128 135L154 128L165 67L137 139Z"/>
+<path d="M15 209Q61 179 83 152L54 144Q96 144 144 131Q160 105 182 117L210 111L184 125Q171 146 146 152Q123 166 87 167L40 219L64 176Z"/>
+<path d="M128 140Q103 86 68 31Q111 51 139 90Q153 107 154 133Z"/>
+<path fill="url(#hatch)" d="M133 133L76 40Q141 89 148 129Z"/>
+<path fill="#fff2d5" d="M82 165Q142 146 156 130Q165 121 181 125Q155 155 118 161Z"/>
+<circle cx="174" cy="120" r="2" fill="#fff2d5"/>
+<path d="M10 226H216V262H10z"/>
+</g>
+<text x="113" y="253" fill="#fff2d5" font-size="26" font-family="Georgia" letter-spacing="4" text-anchor="middle">DISPATCH</text>
+</svg></div>
+<svg class="postmark" viewBox="0 0 228 115" fill="none" stroke="currentColor" stroke-width="2">
+<defs><path id="wave" d="M100 37q28-14 55 0t65 0"/><path id="arc" d="M21 58a36 36 0 1 1 72 0"/></defs>
+<circle cx="57" cy="57" r="51"/><circle cx="57" cy="57" r="46"/><circle cx="57" cy="57" r="28"/>
+<use href="#wave"/><use href="#wave" y="10"/><use href="#wave" y="20"/><use href="#wave" y="30"/><use href="#wave" y="40"/>
+<g fill="currentColor" stroke="none" font-family="monospace" text-anchor="middle"><text font-size="11" letter-spacing="2"><textPath href="#arc" startOffset="50%">DISPATCH</textPath></text><text x="57" y="63" font-size="17">WEEKLY</text><text x="57" y="97" font-size="13">★ ★ ★</text></g>
+</svg>
 </div></div>
-<div class="spark">✦</div><div class="spark two">✦</div><div class="spark three">✦</div>
-</div>
 <h3>Your issue will appear here</h3>
-<p>Generate a newsletter to see the subject, stories and links.</p>
+<p>Generate a newsletter to preview it before download.</p>
 </div>
 <div id="issue" hidden>
 <div id="actions"><button id="approve" class="primary">Approve & simulate send</button><button id="discard">Discard</button>
