@@ -43,3 +43,5 @@ The default model is `gemini-3.5-flash-lite`, configurable with `GEMINI_MODEL`. 
 If Gemini times out, reaches quota or returns an error, the run log identifies the affected step and fallback. A failed review retains the draft and applies local checks. Transient server errors are retried once with Gemini 3.1 Flash-Lite.
 
 Try “Create a weekly newsletter on latest crypto trends and bitcoin” to use Bitcoin Magazine, Decrypt and Cointelegraph. Every topic is searched via Google News RSS, supplemented by curated publisher feeds. Search queries contain the extracted topic and keywords. Headline-only sources are labeled as headline briefs. The search uses English-language results and requires five recent matches.
+
+The studio keeps the latest preview in session storage for the current tab. Editing a goal or retrying preserves it until a new issue succeeds. The preview displays structured story data, and Download HTML saves the standalone email.

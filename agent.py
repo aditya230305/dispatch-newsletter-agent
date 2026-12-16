@@ -61,7 +61,7 @@ def model(task, data, name):
             "generationConfig": {"responseMimeType": "application/json",
                                  "maxOutputTokens": 4096},
         },
-        timeout=18,
+        timeout=12,
         allow_redirects=False,
     )
     if response.status_code == 429:
@@ -196,6 +196,20 @@ def research(s):
         seen_urls.add(row["url"])
         seen_titles.add(title)
         unique.append(row)
+    # Retry a sparse search with a shorter query before abandoning the issue.
+    if len(unique) < 5:
+        for url in search_urls(terms[0], terms[:2]):
+            if url in urls:
+                continue
+            for row in fetch(url):
+                title = re.sub(r"\W+", "", row["title"].casefold())
+                if row["url"] in seen_urls or title in seen_titles or not pattern.search(row["title"]):
+                    continue
+                seen_urls.add(row["url"])
+                seen_titles.add(title)
+                unique.append(row)
+            if len(unique) >= 5:
+                break
     if len(unique)<5:
         raise ValueError(f"Found {len(unique)} matching stories this week. Try a broader topic or retry later.")
     count = sum(len(b) for b in batches[:len(searches)])
@@ -212,7 +226,7 @@ def write(s):
     else:
         draft = dict(subject=s["topic"]+" this week", stories=[
             dict(id=i, summary=r["excerpt"]) for i,r in enumerate(s["sources"][:6])])
-    if not isinstance(draft["stories"], list) or not all(isinstance(row, dict) for row in draft["stories"]):
+    if not isinstance(draft["subject"], str) or not isinstance(draft["stories"], list) or not all(isinstance(row, dict) and isinstance(row.get("summary"), str) for row in draft["stories"]):
         raise ValueError("Invalid draft")
     return dict(subject=draft["subject"], stories=draft["stories"],
                 log=s["log"]+["Write · "+("Gemini draft" if s["ai"] else "Extractive draft")+" prepared."])

@@ -40,6 +40,8 @@ class TestAgent(unittest.TestCase):
         save.assert_not_called()
         approved = client.post("/approve", json={"ticket":draft["ticket"]})
         self.assertEqual(approved.json["status"], "Simulated send")
+        self.assertEqual(len(draft["stories"]), 6)
+        self.assertEqual(approved.json["stories"], draft["stories"])
         save.assert_called_once_with(draft["html"], encoding="utf8")
 
     @patch("agent.Path.write_text")

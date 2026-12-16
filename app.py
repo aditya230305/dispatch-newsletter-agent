@@ -27,6 +27,10 @@ def run():
     except (IndexError, TypeError, KeyError, AttributeError):
         return {"error":"The model returned an incomplete issue. Please retry."}, 502
     result = {k:state[k] for k in ("html","log","status","subject")}
+    result["stories"] = [
+        {key: row.get(key) for key in ("title","url","publisher","date","summary","headline_only")}
+        for row in state["stories"]
+    ]
     if state["human"]:
         result["ticket"] = signer.dumps(result)
     return result
